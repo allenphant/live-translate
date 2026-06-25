@@ -16,20 +16,32 @@ async function init() {
   theirLang.value = settings.theirLanguage;
 
   saveBtn.addEventListener('click', async () => {
-    await saveSettings({
-      apiKey: apiKey.value,
-      myLanguage: myLang.value,
-      theirLanguage: theirLang.value,
-    });
-    status.innerText = 'Saved!';
+    try {
+      await saveSettings({
+        apiKey: apiKey.value,
+        myLanguage: myLang.value,
+        theirLanguage: theirLang.value,
+      });
+      status.innerText = 'Saved!';
+    } catch (e: any) {
+      status.innerText = 'Error saving settings: ' + e.message;
+    }
   });
 
-  startBtn.addEventListener('click', () => {
-    chrome.runtime.sendMessage({ type: 'START_TRANSLATION' });
+  startBtn.addEventListener('click', async () => {
+    try {
+      await chrome.runtime.sendMessage({ type: 'START_TRANSLATION' });
+    } catch (e: any) {
+      status.innerText = 'Error: ' + e.message;
+    }
   });
 
-  stopBtn.addEventListener('click', () => {
-    chrome.runtime.sendMessage({ type: 'STOP_TRANSLATION' });
+  stopBtn.addEventListener('click', async () => {
+    try {
+      await chrome.runtime.sendMessage({ type: 'STOP_TRANSLATION' });
+    } catch (e: any) {
+      status.innerText = 'Error: ' + e.message;
+    }
   });
 
   chrome.runtime.onMessage.addListener((msg) => {
