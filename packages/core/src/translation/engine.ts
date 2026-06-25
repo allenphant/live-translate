@@ -24,26 +24,19 @@ type EngineEventMap = {
 type EngineHandler<T> = (data: T) => void;
 
 export class TranslationEngine {
-  private sessionA: GeminiLiveClient;
-  private sessionB: GeminiLiveClient;
+  private sessionA!: GeminiLiveClient;
+  private sessionB!: GeminiLiveClient;
   private chunkerA: AudioChunker;
   private chunkerB: AudioChunker;
   private config: TranslationEngineConfig;
   private listeners = new Map<string, Set<EngineHandler<any>>>();
   private sessionStartTime = 0;
 
-  private currentTextA = '';
-  private currentTextB = '';
-  private turnStartA = 0;
-  private turnStartB = 0;
-
   readonly transcript: TranscriptManager;
   isActive = false;
 
   constructor(config: TranslationEngineConfig) {
     this.config = config;
-    this.sessionA = new GeminiLiveClient();
-    this.sessionB = new GeminiLiveClient();
     this.chunkerA = new AudioChunker({ sampleRate: 16000, chunkMs: 100 });
     this.chunkerB = new AudioChunker({ sampleRate: 16000, chunkMs: 100 });
     this.transcript = new TranscriptManager();
@@ -64,62 +57,65 @@ export class TranslationEngine {
     this.listeners.get(event)?.forEach((h) => h(data));
   }
 
+  private setupSession(
+    role: 'me' | 'them',
+    sourceLang: string,
+    subtitleEvent: 'mySubtitle' | 'theirSubtitle',
+    audioEvent: 'myTranslatedAudio' | 'theirTranslatedAudio',
+    sessionType: 'A' | 'B'
+  ): GeminiLiveClient {
+    const session = new GeminiLiveClient();
+    let currentText = '';
+    let turnStart = 0;
+
+    session.on('text', (e: GeminiTextEvent) => {
+      this.emit(subtitleEvent, e);
+      if (e.text) {
+        if (!currentText) {
+          turnStart = Date.now() - this.sessionStartTime;
+        }
+        currentText += e.text;
+      }
+      if (e.isFinal && currentText) {
+        this.transcript.addUtterance({
+          speaker: role,
+          originalLang: sourceLang,
+          originalText: '',
+          translatedText: currentText,
+          startTime: turnStart,
+          endTime: Date.now() - this.sessionStartTime,
+          isFinal: true,
+        });
+        currentText = '';
+      }
+    });
+
+    session.on('audio', (e: GeminiAudioEvent) => this.emit(audioEvent, e));
+    session.on('error', (e) => this.emit('error', { session: sessionType, error: e.error }));
+
+    return session;
+  }
+
   async start(): Promise<void> {
     this.sessionStartTime = Date.now();
-    this.turnStartA = 0;
-    this.turnStartB = 0;
 
     // Session A (my voice → their language)
-    this.sessionA.on('text', (e: GeminiTextEvent) => {
-      this.emit('mySubtitle', e);
-      if (e.text) {
-        if (!this.currentTextA) {
-          this.turnStartA = Date.now() - this.sessionStartTime;
-        }
-        this.currentTextA += e.text;
-      }
-      if (e.isFinal && this.currentTextA) {
-        this.transcript.addUtterance({
-          speaker: 'me',
-          originalLang: this.config.myLanguage,
-          originalText: '',
-          translatedText: this.currentTextA,
-          startTime: this.turnStartA,
-          endTime: Date.now() - this.sessionStartTime,
-          isFinal: true,
-        });
-        this.currentTextA = '';
-      }
-    });
-
-    this.sessionA.on('audio', (e: GeminiAudioEvent) => this.emit('myTranslatedAudio', e));
-    this.sessionA.on('error', (e) => this.emit('error', { session: 'A', error: e.error }));
+    this.sessionA = this.setupSession(
+      'me',
+      this.config.myLanguage,
+      'mySubtitle',
+      'myTranslatedAudio',
+      'A'
+    );
 
     // Session B (their voice → my language)
-    this.sessionB.on('text', (e: GeminiTextEvent) => {
-      this.emit('theirSubtitle', e);
-      if (e.text) {
-        if (!this.currentTextB) {
-          this.turnStartB = Date.now() - this.sessionStartTime;
-        }
-        this.currentTextB += e.text;
-      }
-      if (e.isFinal && this.currentTextB) {
-        this.transcript.addUtterance({
-          speaker: 'them',
-          originalLang: this.config.theirLanguage,
-          originalText: '',
-          translatedText: this.currentTextB,
-          startTime: this.turnStartB,
-          endTime: Date.now() - this.sessionStartTime,
-          isFinal: true,
-        });
-        this.currentTextB = '';
-      }
-    });
-
-    this.sessionB.on('audio', (e: GeminiAudioEvent) => this.emit('theirTranslatedAudio', e));
-    this.sessionB.on('error', (e) => this.emit('error', { session: 'B', error: e.error }));
+    this.sessionB = this.setupSession(
+      'them',
+      this.config.theirLanguage,
+      'theirSubtitle',
+      'theirTranslatedAudio',
+      'B'
+    );
 
     await Promise.all([
       this.sessionA.connect({
@@ -145,18 +141,20 @@ export class TranslationEngine {
   }
 
   stop(): void {
-    this.sessionA.disconnect();
-    this.sessionB.disconnect();
+    if (this.sessionA) this.sessionA.disconnect();
+    if (this.sessionB) this.sessionB.disconnect();
     this.isActive = false;
     this.emit('stopped', undefined as any);
   }
 
   feedMyAudio(samples: Float32Array, sampleRate: number): void {
+    if (!this.isActive || !this.sessionA) return;
     const chunks = this.chunkerA.process(samples, sampleRate);
     for (const chunk of chunks) this.sessionA.sendAudio(chunk);
   }
 
   feedTheirAudio(samples: Float32Array, sampleRate: number): void {
+    if (!this.isActive || !this.sessionB) return;
     const chunks = this.chunkerB.process(samples, sampleRate);
     for (const chunk of chunks) this.sessionB.sendAudio(chunk);
   }
