@@ -112,15 +112,24 @@ class Resampler {
 
 /**
  * Simple linear interpolation resampler (stateless).
- * Maintained for backward compatibility and one-off usage.
+ * Provided exactly as specified in the brief for one-off usage.
  */
 export function resample(
   samples: Float32Array,
   fromRate: number,
   toRate: number,
 ): Float32Array {
-  const resampler = new Resampler(fromRate, toRate);
-  return resampler.process(samples, true);
+  const ratio = fromRate / toRate;
+  const newLength = Math.round(samples.length / ratio);
+  const result = new Float32Array(newLength);
+  for (let i = 0; i < newLength; i++) {
+    const srcIndex = i * ratio;
+    const srcFloor = Math.floor(srcIndex);
+    const srcCeil = Math.min(srcFloor + 1, samples.length - 1);
+    const frac = srcIndex - srcFloor;
+    result[i] = samples[srcFloor] * (1 - frac) + samples[srcCeil] * frac;
+  }
+  return result;
 }
 
 /**
@@ -186,7 +195,7 @@ export class AudioChunker {
     let readPos = 0;
     
     while (this.writePos - readPos >= this.chunkSamples) {
-      const chunk = this.buffer.slice(readPos, readPos + this.chunkSamples);
+      const chunk = this.buffer.subarray(readPos, readPos + this.chunkSamples);
       chunks.push(float32ToPcm16(chunk));
       readPos += this.chunkSamples;
     }
