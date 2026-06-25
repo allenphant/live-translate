@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <h2>Live Translate</h2>
+    <input type="password" id="apiKey" placeholder="Gemini API Key" />
+    
+    <label>My Language:</label>
+    <select id="myLang"><option value="zh-TW">zh-TW</option><option value="en-US">en-US</option></select>
+    
+    <label>Their Language:</label>
+    <select id="theirLang"><option value="en-US">en-US</option><option value="zh-TW">zh-TW</option></select>
+
+    <div id="status">Ready</div>
+
+    <button id="saveBtn">Save Settings</button>
+    <button id="startBtn">Start Translation</button>
+    <button id="stopBtn" style="display: none;">Stop Translation</button>
+  </div>
+  <script type="module" src="popup.ts"></script>
+</body>
+</html>

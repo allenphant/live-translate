@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite build --watch --mode development",
-    "build": "vite build",
+    "build": "vite build && cp manifest.json dist/",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit"
   },
