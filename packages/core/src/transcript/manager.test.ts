@@ -3,6 +3,21 @@ import { TranscriptManager } from './manager.js';
 import { formatMarkdown, formatSRT } from './formatter.js';
 
 describe('TranscriptManager', () => {
+  it('uses isolated id counters for different instances', () => {
+    const tm1 = new TranscriptManager();
+    const tm2 = new TranscriptManager();
+    const u1 = tm1.addUtterance({
+      speaker: 'me', originalLang: 'en-US', originalText: 'Hi', translatedText: '嗨',
+      startTime: 0, endTime: 1000, isFinal: true,
+    });
+    const u2 = tm2.addUtterance({
+      speaker: 'me', originalLang: 'en-US', originalText: 'Hi', translatedText: '嗨',
+      startTime: 0, endTime: 1000, isFinal: true,
+    });
+    expect(u1.id).toBe('u_1');
+    expect(u2.id).toBe('u_1');
+  });
+
   it('adds an utterance and assigns an id', () => {
     const tm = new TranscriptManager();
     const u = tm.addUtterance({
@@ -18,6 +33,13 @@ describe('TranscriptManager', () => {
     expect(typeof u.id).toBe('string');
     expect(tm.getAll()).toHaveLength(1);
     expect(tm.getAll()[0].translatedText).toBe('你好');
+  });
+
+  it('throws an error when updating a non-existent utterance', () => {
+    const tm = new TranscriptManager();
+    expect(() => {
+      tm.updateUtterance('invalid-id', { translatedText: 'fail' });
+    }).toThrow('Utterance not found');
   });
 
   it('updates an existing utterance', () => {

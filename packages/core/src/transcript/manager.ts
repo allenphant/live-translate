@@ -1,11 +1,10 @@
 import type { Utterance } from './types.js';
 
 type TranscriptEvent = 'utterance' | 'update' | 'clear';
-type TranscriptHandler = (data: any) => void;
-
-let nextId = 1;
+type TranscriptHandler<T = unknown> = (data: T) => void;
 
 export class TranscriptManager {
+  private nextId = 1;
   private utterances: Utterance[] = [];
   private listeners = new Map<TranscriptEvent, Set<TranscriptHandler>>();
 
@@ -27,7 +26,7 @@ export class TranscriptManager {
   addUtterance(input: Omit<Utterance, 'id'>): Utterance {
     const utterance: Utterance = {
       ...input,
-      id: `u_${nextId++}`,
+      id: `u_${this.nextId++}`,
     };
     this.utterances.push(utterance);
     this.emit('utterance', utterance);
@@ -36,7 +35,9 @@ export class TranscriptManager {
 
   updateUtterance(id: string, updates: Partial<Utterance>): void {
     const idx = this.utterances.findIndex((u) => u.id === id);
-    if (idx === -1) return;
+    if (idx === -1) {
+      throw new Error('Utterance not found');
+    }
 
     this.utterances[idx] = { ...this.utterances[idx], ...updates, id };
     this.emit('update', this.utterances[idx]);

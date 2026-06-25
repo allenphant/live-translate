@@ -1,19 +1,21 @@
 import type { Utterance } from './types.js';
 
-function msToTimestamp(ms: number): string {
-  const totalSeconds = Math.floor(ms / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  return `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}`;
-}
-
-function msToSRTTimestamp(ms: number): string {
+function parseMs(ms: number) {
   const totalSeconds = Math.floor(ms / 1000);
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
   const millis = ms % 1000;
+  return { hours, minutes, seconds, millis };
+}
+
+function msToTimestamp(ms: number): string {
+  const { hours, minutes, seconds } = parseMs(ms);
+  return `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}`;
+}
+
+function msToSRTTimestamp(ms: number): string {
+  const { hours, minutes, seconds, millis } = parseMs(ms);
   return `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)},${pad3(millis)}`;
 }
 
