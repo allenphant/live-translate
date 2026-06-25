@@ -1,1 +1,24 @@
-/* Content script styles */
+/* apps/extension/src/content/content.css */
+#lt-subtitles {
+  position: fixed;
+  bottom: 100px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 999999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.lt-subtitle {
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 18px;
+  font-family: sans-serif;
+  color: white;
+  backdrop-filter: blur(8px);
+}
+
+.lt-me { background: rgba(79, 70, 229, 0.8); }
+.lt-them { background: rgba(0, 0, 0, 0.8); }
