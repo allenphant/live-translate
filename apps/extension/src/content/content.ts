@@ -2,6 +2,7 @@ import './content.css';
 
 let container: HTMLElement | null = null;
 let audioCtx: AudioContext | null = null;
+const timeouts = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
 
 function init() {
   if (window.location.hostname !== 'meet.google.com' || window.location.pathname.length < 2) return;
@@ -35,19 +36,27 @@ function showSubtitle(text: string, speaker: 'me' | 'them') {
   el.textContent = `${speaker === 'me' ? '🗣️' : '👤'} ${text}`;
   
   // Auto clear after 5s
-  (el as any)._timeout = clearTimeout((el as any)._timeout);
-  (el as any)._timeout = setTimeout(() => { el?.remove(); }, 5000);
+  if (timeouts.has(el)) {
+    clearTimeout(timeouts.get(el));
+  }
+  timeouts.set(el, setTimeout(() => {
+    el?.remove();
+    timeouts.delete(el!);
+  }, 5000));
 }
 
-async function playAudio(base64: string) {
+function playAudio(base64: string) {
   if (!audioCtx) audioCtx = new AudioContext({ sampleRate: 24000 });
   
   const binary = atob(base64);
+  if (binary.length === 0) return;
+
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   
-  const pcm16 = new Int16Array(bytes.buffer);
+  const pcm16 = new Int16Array(bytes.buffer, 0, Math.floor(bytes.length / 2));
   const float32 = new Float32Array(pcm16.length);
+  if (float32.length === 0) return;
   for (let i = 0; i < pcm16.length; i++) float32[i] = pcm16[i] / (pcm16[i] < 0 ? 32768 : 32767);
   
   const buf = audioCtx.createBuffer(1, float32.length, 24000);
