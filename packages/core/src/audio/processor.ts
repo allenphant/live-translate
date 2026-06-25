@@ -26,12 +26,13 @@ export function pcm16ToFloat32(pcm: ArrayBuffer): Float32Array {
 /**
  * Stateful linear interpolation resampler with optional low-pass filter.
  */
-export class Resampler {
+class Resampler {
   private readonly ratio: number;
   private fractionalOffset = 0;
   private lastValue = 0;
   private readonly alpha: number;
   private readonly isDownsampling: boolean;
+  private lastSampleOfPrevChunk: number | null = null;
 
   constructor(public readonly fromRate: number, public readonly toRate: number) {
     this.ratio = fromRate / toRate;
@@ -45,9 +46,18 @@ export class Resampler {
     }
   }
 
-  process(samples: Float32Array): Float32Array {
+  reset(): void {
+    this.fractionalOffset = 0;
+    this.lastValue = 0;
+    this.lastSampleOfPrevChunk = null;
+  }
+
+  process(samples: Float32Array, isLastChunk = false): Float32Array {
     if (this.fromRate === this.toRate) {
       return new Float32Array(samples);
+    }
+    if (samples.length === 0) {
+      return new Float32Array(0);
     }
 
     let filtered = samples;
@@ -60,20 +70,40 @@ export class Resampler {
     }
 
     // Estimate output length safely
-    const output = new Float32Array(Math.ceil((samples.length - this.fractionalOffset) / this.ratio) + 1);
+    const estimatedLength = Math.ceil((samples.length - this.fractionalOffset) / this.ratio) + 2;
+    const output = new Float32Array(estimatedLength);
     let outIdx = 0;
 
     let srcIndex = this.fractionalOffset;
-    while (srcIndex < samples.length) {
+    const limit = isLastChunk ? samples.length : samples.length - 1;
+    
+    while (Math.floor(srcIndex) < limit) {
       const srcFloor = Math.floor(srcIndex);
-      const srcCeil = Math.min(srcFloor + 1, samples.length - 1);
       const frac = srcIndex - srcFloor;
       
-      output[outIdx++] = filtered[srcFloor] * (1 - frac) + filtered[srcCeil] * frac;
+      let valFloor = 0;
+      if (srcFloor < 0) {
+        valFloor = this.lastSampleOfPrevChunk !== null ? this.lastSampleOfPrevChunk : filtered[0];
+      } else {
+        valFloor = filtered[srcFloor];
+      }
+
+      const srcCeil = srcFloor + 1;
+      let valCeil = 0;
+      if (srcCeil < 0) {
+        valCeil = this.lastSampleOfPrevChunk !== null ? this.lastSampleOfPrevChunk : filtered[0];
+      } else if (srcCeil >= samples.length) {
+        valCeil = filtered[samples.length - 1]; // Clamp for the very last sample of the last chunk
+      } else {
+        valCeil = filtered[srcCeil];
+      }
+
+      output[outIdx++] = valFloor * (1 - frac) + valCeil * frac;
       
       srcIndex += this.ratio;
     }
     
+    this.lastSampleOfPrevChunk = filtered[samples.length - 1];
     this.fractionalOffset = srcIndex - samples.length;
     
     return output.slice(0, outIdx);
@@ -90,7 +120,7 @@ export function resample(
   toRate: number,
 ): Float32Array {
   const resampler = new Resampler(fromRate, toRate);
-  return resampler.process(samples);
+  return resampler.process(samples, true);
 }
 
 /**
@@ -108,6 +138,9 @@ export class AudioChunker {
   constructor(options: { sampleRate: number; chunkMs: number }) {
     this.targetSampleRate = options.sampleRate;
     this.chunkSamples = Math.floor((options.sampleRate * options.chunkMs) / 1000);
+    if (this.chunkSamples <= 0) {
+      throw new Error(`chunkMs must be large enough to produce at least 1 sample (got ${options.chunkMs}ms, resulting in ${this.chunkSamples} samples)`);
+    }
     this.buffer = new Float32Array(this.targetSampleRate); // 1 sec buffer
   }
 
@@ -129,6 +162,9 @@ export class AudioChunker {
    * Flush any remaining buffered audio as a (possibly short) PCM chunk.
    */
   flush(): ArrayBuffer | null {
+    if (this.resampler) {
+      this.resampler.reset();
+    }
     if (this.writePos === 0) return null;
     const remaining = this.buffer.slice(0, this.writePos);
     this.writePos = 0;
