@@ -64,6 +64,24 @@ describe('AudioChunker', () => {
     expect(chunks[0].byteLength).toBe(3200);
   });
 
+  it('preserves data integrity when passing through', () => {
+    const chunker = new AudioChunker({ sampleRate: 16000, chunkMs: 10 });
+    // Feed 10ms of audio at 16kHz -> 160 samples
+    const samples = new Float32Array(160);
+    for (let i = 0; i < 160; i++) {
+      samples[i] = (i % 2 === 0) ? 0.5 : -0.5;
+    }
+    
+    const chunks = chunker.process(samples, 16000);
+    expect(chunks.length).toBe(1);
+    
+    const output = pcm16ToFloat32(chunks[0]);
+    expect(output.length).toBe(160);
+    for (let i = 0; i < 160; i++) {
+      expect(Math.abs(output[i] - samples[i])).toBeLessThan(0.001);
+    }
+  });
+
   it('buffers partial chunks and emits on flush', () => {
     const chunker = new AudioChunker({ sampleRate: 16000, chunkMs: 100 });
     // Feed 50ms of audio at 16kHz = 800 samples
