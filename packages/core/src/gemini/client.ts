@@ -114,13 +114,16 @@ export class GeminiLiveClient {
   }
 
   disconnect(): void {
-    if (this.ws) {
-      this.ws.close();
-      this.ws = null;
+    if (this.connectReject) {
+      this.connectReject(new Error('Client disconnected'));
+      this.connectResolve = null;
+      this.connectReject = null;
     }
-    this.state = 'idle';
-    this.connectResolve = null;
-    this.connectReject = null;
+    if (this.ws) {
+      const ws = this.ws;
+      this.ws = null;
+      ws.close();
+    }
   }
 
   private sendSetupMessage(): void {
@@ -156,7 +159,9 @@ export class GeminiLiveClient {
     let msg: Record<string, any>;
     try {
       msg = JSON.parse(raw);
-    } catch {
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      this.emit('error', { error: new Error('Failed to parse message', { cause: error }) });
       return; // ignore non-JSON messages
     }
 
