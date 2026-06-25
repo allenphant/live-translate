@@ -1,5 +1,4 @@
 // apps/extension/src/background/service-worker.ts
-let offscreenReady = false;
 
 async function ensureOffscreen() {
   const existing = await chrome.runtime.getContexts({
@@ -23,13 +22,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
       chrome.runtime.sendMessage({ type: 'TAB_CAPTURE_STREAM_ID', streamId, target: 'offscreen' });
       chrome.runtime.sendMessage({ ...message, target: 'offscreen' });
-    });
+    }).catch(err => console.error('Failed to start offscreen:', err));
   } else if (message.type === 'STOP_TRANSLATION') {
     chrome.runtime.sendMessage({ ...message, target: 'offscreen' });
   } else if (['MY_SUBTITLE', 'THEIR_SUBTITLE', 'THEIR_TRANSLATED_AUDIO', 'TRANSLATION_STARTED', 'TRANSLATION_STOPPED', 'TRANSLATION_ERROR'].includes(message.type)) {
     chrome.tabs.query({ url: 'https://meet.google.com/*' }).then((tabs) => {
       for (const tab of tabs) {
-        if (tab.id) chrome.tabs.sendMessage(tab.id, message).catch(() => {});
+        if (tab.id) chrome.tabs.sendMessage(tab.id, message).catch((e) => console.debug('Tab message failed:', e));
       }
     });
   }

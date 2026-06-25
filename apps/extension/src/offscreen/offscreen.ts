@@ -18,6 +18,7 @@ chrome.runtime.onMessage.addListener((message) => {
 });
 
 async function startTranslation() {
+  if (engine) stopTranslation();
   try {
     const settings = await getSettings();
     if (!settings.apiKey) throw new Error('No API key');
@@ -39,8 +40,7 @@ async function startTranslation() {
 
     engine.on('theirTranslatedAudio', (e) => {
       const bytes = new Uint8Array(e.data);
-      let binary = '';
-      for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+      const binary = Array.from(bytes).map(b => String.fromCharCode(b)).join('');
       chrome.runtime.sendMessage({ type: 'THEIR_TRANSLATED_AUDIO', data: btoa(binary), mimeType: e.mimeType });
     });
 
