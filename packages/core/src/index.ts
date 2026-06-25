@@ -17,4 +17,7 @@ export { TranscriptManager } from './transcript/manager.js';
 export { formatMarkdown, formatSRT } from './transcript/formatter.js';
 export type { Utterance, TranscriptExportOptions } from './transcript/types.js';
 
+export { TranslationEngine } from './translation/engine.js';
+export type { TranslationEngineConfig } from './translation/engine.js';
+
 export const VERSION = '0.1.0';
